@@ -1,0 +1,32 @@
+# Python cache & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.spec
+app.ico
+
+# Local virtual environments
+.venv/
+venv/
+env/
+
+# Personal user data & exports (NEVER commit personal notes/tasks!)
+data.json
+data.bak.json
+data.tmp
+*.bak.json
+便签与任务导出_*.md
+portable.flag
+
+# Packaging output
+Output/
+*.exe
+*.zip
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

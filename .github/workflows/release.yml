@@ -1,0 +1,102 @@
+name: Build and Release Windows App
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}"
+          } else {
+            $tag = "${{ github.ref_name }}"
+          }
+          $cleanVer = $tag.TrimStart("v", "V")
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "version=$cleanVer" >> $env:GITHUB_OUTPUT
+          Write-Host "Building tag=$tag version=$cleanVer"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install clean dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Generate app.ico
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python build_icon.py
+
+      - name: Build executable with PyInstaller
+        shell: pwsh
+        run: |
+          pyinstaller `
+            --noconfirm `
+            --clean `
+            --onedir `
+            --noconsole `
+            --icon=app.ico `
+            --name=DesktopStickyNotes `
+            --exclude-module=PyQt5.QtNetwork `
+            --exclude-module=PyQt5.QtQml `
+            --exclude-module=PyQt5.QtQuick `
+            --exclude-module=PyQt5.QtSql `
+            --exclude-module=PyQt5.QtSvg `
+            --exclude-module=PyQt5.QtTest `
+            --exclude-module=PyQt5.QtXml `
+            --exclude-module=PyQt5.QtMultimedia `
+            --exclude-module=PyQt5.QtWebEngineWidgets `
+            main.py
+
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y
+          }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" installer.iss
+
+      - name: Package Portable ZIP
+        shell: pwsh
+        run: |
+          $portableDir = "Output\DesktopStickyNotes_Portable"
+          Copy-Item -Path "dist\DesktopStickyNotes" -Destination $portableDir -Recurse -Force
+          New-Item -ItemType File -Path "$portableDir\portable.flag" -Force | Out-Null
+          Compress-Archive -Path "$portableDir\*" -DestinationPath "Output\DesktopStickyNotes_Portable_v${{ steps.ver.outputs.version }}_win64.zip" -Force
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "桌面闪念便签 ${{ steps.ver.outputs.tag }}"
+          generate_release_notes: true
+          files: |
+            Output/DesktopStickyNotes_Setup_v${{ steps.ver.outputs.version }}.exe
+            Output/DesktopStickyNotes_Portable_v${{ steps.ver.outputs.version }}_win64.zip
