@@ -49,8 +49,6 @@ jobs:
 
       - name: Generate app.ico
         shell: pwsh
-        env:
-          QT_QPA_PLATFORM: offscreen
         run: python build_icon.py
 
       - name: Build executable with PyInstaller
